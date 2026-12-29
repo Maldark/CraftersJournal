@@ -614,6 +614,15 @@ local function CraftLayout(f)
   f:SetHeight(CRAFT_TOP + n * CRAFT_ROW_H + 8 + 54 + 92)
 end
 
+-- Before a resize with the window open: anchor it by its top left corner where it is now,
+-- so only the bottom edge moves (anchored by its centre it grows both ways)
+local function CraftPinTop(f)
+  local left, top = f:GetLeft(), f:GetTop()
+  if not (left and top) then return end
+  f:ClearAllPoints()
+  f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
+end
+
 -- The "include crafting station" checkbox, labelled with the station's name: only when the
 -- chosen recipe needs one that is an item. Unticked each time the window opens or the recipe changes
 local function CraftStation(f)
@@ -687,6 +696,7 @@ local function CraftFrame()
     f.refreshing = false
     CraftStation(f)
     CraftRefresh(f)
+    CraftPinTop(f)
     CraftLayout(f)
   end)
 
@@ -730,6 +740,7 @@ local function CraftFrame()
       end
     end
     CraftRefresh(f)
+    CraftPinTop(f)
     CraftLayout(f)
   end)
 

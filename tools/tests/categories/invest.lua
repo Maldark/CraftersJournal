@@ -2051,6 +2051,33 @@ test("station: the window's checkbox, unticked every time it opens", function()
   ES.Data.VendorPrices[FORGE] = vendor
 end)
 
+test("station: ticking only moves the window's bottom edge", function()
+  OpenPage("invest")
+  ES.OpenInvestCraft(HELM)
+  local f = ES.InvestCraft()
+  -- Where the top edge is, from the last anchor and the height asked for
+  local SCREEN_MIDDLE = 600
+  local function Top()
+    local p = f._points[#f._points]
+    if p[1] == "TOPLEFT" then return p[5] end
+    expect_eq(p[1], "CENTER", "unexpected anchor")
+    return SCREEN_MIDDLE + p[5] + f._height / 2
+  end
+  f.GetTop = function() return Top() end
+  f.GetLeft = function() return 300 end
+  local top, height = Top(), f._height
+  TickStation(f, true)
+  expect(f._height > height, "the window did not grow")
+  expect_eq(Top(), top, "ticked, the top edge moved")
+  TickStation(f, false)
+  expect_eq(Top(), top, "unticked, the top edge moved")
+  -- Dragged somewhere else, it stays where it was left
+  f:ClearAllPoints()
+  f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", 20, 900)
+  TickStation(f, true)
+  expect_eq(Top(), 900, "after dragging, the top edge moved")
+end)
+
 test("station: from the portfolio, shown in the window like a material", function()
   Buy(FORGE, 1, 3 * G)
   Buy(ARCANITE, 12, 3 * G) -- (a material at the same average, to compare the text)
