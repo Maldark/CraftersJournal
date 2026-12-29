@@ -640,3 +640,137 @@ test("migración: con varios reinos antiguos y sin pistas, no se toca nada", fun
   expect(ES.db.scans["Reino A-Alliance"] and ES.db.scans["Reino B-Alliance"], "se borró un reino antiguo")
   expect(not ES.db.scans["gm14-Alliance"], "se movió un reino antiguo sin saber cuál era")
 end, { boot = false })
+
+-- Window stacking: other addons' windows can go in front of ours ------------------
+
+-- Another addon's window, like TradeSkillMaster's in game: MEDIUM and toplevel
+local function OtherWindow()
+  local f = CreateFrame("Frame", nil, UIParent)
+  f:SetFrameStrata("MEDIUM")
+  f:SetToplevel(true)
+  f:Raise()
+  return f
+end
+-- What the game does on a click: raise the toplevel window the clicked frame belongs to
+local function Click(frame)
+  while frame and not frame:IsToplevel() do frame = frame:GetParent() end
+  if frame then frame:Raise() end
+end
+local function Level(f)
+  return f.GetRaisedFrameLevel and f:GetRaisedFrameLevel() or f:GetFrameLevel()
+end
+local function InFront(a, b)
+  return a:GetFrameStrata() == b:GetFrameStrata() and Level(a) > Level(b)
+end
+
+test("another window goes in front of the main one, and a click brings it back", function()
+  local other = OtherWindow()
+  OpenMain()
+  local main = ES:GetMainFrame()
+  expect_eq(main:GetFrameStrata(), "MEDIUM", "main window strata")
+  expect(main:IsToplevel(), "the main window is not toplevel: the game would not reorder it on a click")
+  expect(InFront(main, other), "opened, it is not in front")
+  Click(other)
+  expect(InFront(other, main), "the clicked window did not go in front")
+  Click(main.back)
+  expect(InFront(main, other), "clicking the main window did not bring it back")
+  -- Opening it again while it is behind (AH button, /cj scan, the assistant)
+  Click(other)
+  ES:ShowMainFrame()
+  expect(InFront(main, other), "opening it while open but behind did not bring it to the front")
+  -- A scan ending is not the player opening it
+  Click(other)
+  ES:OnScanComplete(nil, false)
+  expect(InFront(other, main), "the end of a scan put the open window over the other one")
+  ES:HideMainFrame()
+  ES:OnScanComplete(nil, false)
+  expect(main:IsShown() and InFront(main, other), "the end of a scan no longer opens it in front")
+end)
+
+test("options and What's New open above the main window and can go behind others", function()
+  local other = OtherWindow()
+  OpenMain()
+  local main = ES:GetMainFrame()
+  ES:OpenOptions()
+  ES:ShowWhatsNew({ ES.WHATS_NEW[1] }, true)
+  for name, w in pairs({ options = ES:OptionsWindow(), ["What's New"] = ES.WhatsNewFrame() }) do
+    expect(w:IsToplevel() and w:GetFrameStrata() == "MEDIUM", "%s cannot go behind other windows", name)
+    expect(InFront(w, main), "%s did not open above the main window", name)
+    Click(other)
+    expect(InFront(other, w), "%s stayed above the clicked window", name)
+  end
+  ES:OpenOptions()
+  expect(InFront(ES:OptionsWindow(), other), "/cj opciones with the options behind did not bring them to the front")
+  ES:ShowWhatsNew({ ES.WHATS_NEW[1] }, true)
+  expect(InFront(ES.WhatsNewFrame(), other), "/cj whatsnew with it behind did not bring it to the front")
+  -- Confirmations stay in a strata above the windows they belong to
+  ES:Confirm({ key = "noSellAllConfirm", title = "t", text = "x", onYes = function() end })
+  expect_eq(CraftersJournalPostConfirm:GetFrameStrata(), "FULLSCREEN_DIALOG", "confirmation strata")
+end)
+
+test("the gear brings covered options to the front, and closes visible ones", function()
+  OpenMain()
+  local main = ES:GetMainFrame()
+  local gear = main.optionsButton
+  local function Press()
+    gear:GetScript("OnEnter")(gear)
+    Click(gear)
+    gear:GetScript("OnClick")(gear)
+  end
+  Press()
+  local w = ES:OptionsWindow()
+  expect(w:IsShown(), "the gear did not open the options")
+  Click(main)
+  expect(InFront(main, w), "the test does not cover the options")
+  Press()
+  expect(w:IsShown() and InFront(w, main), "the gear did not bring the covered options to the front")
+  -- (in front, the mouse comes back to the gear)
+  gear:GetScript("OnEnter")(gear)
+  Click(gear)
+  gear:GetScript("OnClick")(gear)
+  expect(not w:IsShown(), "the gear did not close the options")
+end)
+
+test("a click on the secure button over a row brings the window to the front", function()
+  local other = OtherWindow()
+  OpenPage("Tailoring")
+  local page = ProfessionPage("Tailoring")
+  local main = ES:GetMainFrame()
+  local row = ES.UI.CreateRow(page.content)
+  ES.UI.StyleRow(row, { title = "Learn", icon = 134400, useItem = 12345 })
+  row:GetScript("OnEnter")(row)
+  local hover = expect(ES.Waypoints.HoverButton(), "no secure button over the row")
+  -- A strata above: in the window's own, raising the window would cover the button
+  expect_eq(hover:GetFrameStrata(), "HIGH", "secure button strata")
+  Click(other)
+  hover:GetScript("OnMouseDown")(hover, "LeftButton")
+  expect(InFront(main, other), "the click did not bring the window to the front")
+end)
+
+test("in combat: the window opens in front, and a protected frame is not raised", function()
+  local other = OtherWindow()
+  IN_COMBAT = true
+  OpenMain()
+  expect(InFront(ES:GetMainFrame(), other), "opened in combat, it is not in front")
+  local secure = CreateFrame("Button", nil, UIParent, "SecureActionButtonTemplate")
+  local level = secure:GetFrameLevel()
+  ES.RaiseWindow(secure)
+  expect_eq(secure:GetFrameLevel(), level, "a protected frame was raised in combat")
+  IN_COMBAT = false
+end)
+
+test("the farming panel and its collapsed bar are toplevel and open in front", function()
+  ES.FarmUI.ShowPanel()
+  local panel, mini = ES.FarmUI.Panel(), ES.FarmUI.Mini()
+  local other = CreateFrame("Frame", nil, UIParent) -- (MEDIUM, like the game's own windows)
+  other:SetToplevel(true)
+  for _, collapsed in ipairs({ false, true }) do
+    ES.FarmUI.SetCollapsed(collapsed)
+    local w = collapsed and mini or panel
+    expect(w:IsToplevel(), "the farming %s is not toplevel", collapsed and "bar" or "panel")
+    expect_eq(w:GetFrameStrata(), "MEDIUM", "farming strata")
+    other:Raise()
+    ES.FarmUI.ShowPanel()
+    expect(InFront(w, other), "opening the farming %s did not bring it to the front", collapsed and "bar" or "panel")
+  end
+end)

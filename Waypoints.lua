@@ -983,6 +983,13 @@ function WP.HoverRow(row)
       local onClick = not down and self.row and self:GetAttribute("type") == "macro" and self.row:GetScript("OnClick")
       if onClick then onClick(self.row) end
     end)
+    -- The button is not a child of the row's window, so a click on it would not bring the
+    -- window to the front: do it here
+    hover:HookScript("OnMouseDown", function(self)
+      local w = self.row
+      while w and w:GetParent() and w:GetParent() ~= UIParent do w = w:GetParent() end
+      if w and w:IsToplevel() then ES.RaiseWindow(w) end
+    end)
     hover:SetScript("OnEnter", function(self)
       if not self.row then return end
       self.row:LockHighlight()
@@ -1004,7 +1011,9 @@ function WP.HoverRow(row)
   -- (row.hoverStrata: una capa por encima de la de la fila. El asistente la usa: su banner
   -- va en DIALOG y, solo con el nivel, a veces quedaba encima del botón y tu clic no
   -- lanzaba la macro de la estrella)
-  hover:SetFrameStrata(row.hoverStrata or row:GetFrameStrata())
+  -- Over a MEDIUM window, in HIGH: a raised window would cover it, whatever its frame level
+  local strata = row:GetFrameStrata()
+  hover:SetFrameStrata(row.hoverStrata or (strata == "MEDIUM" and "HIGH") or strata)
   hover:SetFrameLevel(row:GetFrameLevel() + 5)
   hover:ClearAllPoints()
   -- Sin tapar la ✕ de la fila (ni los botones de la esquina del asistente: row.hoverInset)

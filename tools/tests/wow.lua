@@ -85,7 +85,7 @@ local function Mock(name)
     if k == "UnregisterAllEvents" then return function(self) self._events, self._units = {}, nil end end
     if k == "IsEventRegistered" then return function(self, e) return self._events[e] or false end end
     if k == "GetWidth" or k == "GetHeight" or k == "GetEffectiveScale" or k == "GetStringWidth" or k == "GetUnboundedStringWidth"
-      or k == "GetFrameLevel" or k == "GetLeft" or k == "GetTop" or k == "GetRight" or k == "GetBottom" then
+      or k == "GetLeft" or k == "GetTop" or k == "GetRight" or k == "GetBottom" then
       return function() return 100 end
     end
     -- Ancho del texto de un botón (fit-ui-texts): una estimación, 6 px por letra sin los
@@ -95,6 +95,24 @@ local function Mock(name)
       local n = select(2, t:gsub("[^\128-\191]", ""))
       return n * 6
     end end
+    -- Stacking: strata (its own or the parent's), frame level (100 until set), toplevel and
+    -- Raise, which puts the frame above everything raised before it. As seen in the game, Raise
+    -- does not change GetFrameLevel: the new place is in GetRaisedFrameLevel
+    if k == "SetFrameStrata" then return function(self, v) self._strata = v end end
+    if k == "GetFrameStrata" then return function(self)
+      local f = self
+      while f and not rawget(f, "_strata") do f = rawget(f, "_parent") end
+      return f and f._strata or "MEDIUM"
+    end end
+    if k == "SetFrameLevel" then return function(self, v) self._level = v end end
+    if k == "GetFrameLevel" then return function(self) return self._level or 100 end end
+    if k == "SetToplevel" then return function(self, v) self._toplevel = v and true or false end end
+    if k == "IsToplevel" then return function(self) return self._toplevel == true end end
+    if k == "Raise" then return function(self)
+      RAISES = (RAISES or 0) + 1
+      self._raised = 1000 + 100 * RAISES
+    end end
+    if k == "GetRaisedFrameLevel" then return function(self) return self._raised or self:GetFrameLevel() end end
     if k == "GetScale" then return function(self) return self._scale or 1 end end
     if k == "SetScale" then return function(self, v) self._scale = v end end
     if k == "GetText" then return function(self) return self._text or "" end end

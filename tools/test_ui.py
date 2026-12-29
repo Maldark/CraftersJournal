@@ -32,7 +32,7 @@ local function Mock(name)
   return setmetatable(m, { __index = function(t, k)
     if k == "SetScript" then return function(self, n, f) self._scripts[n] = f end end
     if k == "GetScript" then return function(self, n) return self._scripts[n] end end
-    if k == "GetWidth" or k == "GetHeight" or k == "GetEffectiveScale" or k == "GetStringWidth" or k == "GetFrameLevel" or k == "GetLeft" or k == "GetTop" then return function() return 100 end end
+    if k == "GetWidth" or k == "GetHeight" or k == "GetEffectiveScale" or k == "GetStringWidth" or k == "GetFrameLevel" or k == "GetRaisedFrameLevel" or k == "GetLeft" or k == "GetTop" then return function() return 100 end end
     if k == "GetScale" then return function(self) return self._scale or 1 end end
     if k == "SetScale" then return function(self, v) self._scale = v end end
     if k == "GetText" then return function(self) return self._text or "" end end
@@ -7527,7 +7527,7 @@ step("métodos de marcos que existen en el juego", function()
     SetStatusBarTexture SetTexCoord SetTextColor SetTexture SetThumbTexture SetToAlpha SetValue
     SetValueStep SetVertexColor SetVerticalScroll SetWidth SetWordWrap StartMoving Stop
     StopMovingOrSizing UnlockHighlight UnregisterAllEvents UpdateScrollChildRect
-    SetGradientAlpha SetRotation CreateMaskTexture AddMaskTexture SetMaxLines SetToplevel GetZoom
+    SetGradientAlpha SetRotation CreateMaskTexture AddMaskTexture SetMaxLines SetToplevel Raise GetZoom
     SetClampRectInsets GetRight RegisterUnitEvent GetChildren IsProtected GetUnboundedStringWidth
     GetTextWidth SetNormalFontObject SetHighlightFontObject SetDisabledFontObject
   ]]):gmatch("%a+") do REAL[name] = true end

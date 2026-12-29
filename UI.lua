@@ -308,6 +308,15 @@ end
 -- Cuánto se ha ensanchado la ventana principal (ES.UI.WideWidth, ProfessionUI.lua)
 function ES.ExtraWidth() return main and main.extraWidth() or 0 end
 
+-- Window stacking: a toplevel window comes to the front of its strata when it (or a child of
+-- it) is clicked, and goes behind when another one is, like the game's windows and other
+-- addons'. This also brings it to the front when it is opened. A protected frame cannot be
+-- raised in combat (none of ours is one, GitHub #11: the check is in case that changes)
+function ES.RaiseWindow(f)
+  if InCombatLockdown and InCombatLockdown() and f.IsProtected and f:IsProtected() then return end
+  f:Raise()
+end
+
 local MAIN_W, MAIN_H = 840, 612 -- el tamaño normal
 local function CreateMainFrame()
   local f = CreateFrame("Frame", "CraftersJournalMainFrame", UIParent, "BackdropTemplate")
@@ -327,7 +336,9 @@ local function CreateMainFrame()
   f:RegisterForDrag("LeftButton")
   f:SetScript("OnDragStart", f.StartMoving)
   f:SetScript("OnDragStop", f.StopMovingOrSizing)
-  f:SetFrameStrata("HIGH")
+  -- MEDIUM, like the game's windows: in HIGH it stayed above them and above TradeSkillMaster
+  f:SetFrameStrata("MEDIUM")
+  f:SetToplevel(true) -- (other windows can go in front of it: ES.RaiseWindow)
   f:Hide()
   tinsert(UISpecialFrames, "CraftersJournalMainFrame") -- cerrar con Escape
 
@@ -454,6 +465,7 @@ local function CreateMainFrame()
     self.openPage = nil
     ES:KeepTabsOnScreen() -- (sin pestañas a la vista no se puede cambiar de página)
     ES:RefreshStretchTip()
+    ES.RaiseWindow(self)
   end)
   -- (el globo de la esquina, solo la primera vez que se abre)
   f:HookScript("OnHide", function(self)
@@ -1183,6 +1195,7 @@ function ES:ShowMainFrame(page)
   local f = self:GetMainFrame()
   if f:IsShown() then
     if page then self:SelectPage(page) end
+    ES.RaiseWindow(f) -- (it may be behind another window)
   else
     f.openPage = page
     f:Show()
@@ -1234,7 +1247,8 @@ end
 -- tarda cada una al registro de escaneos (/cj, Informar de un error)
 -- (los precios del día de Inversiones ya se apuntaron al guardar: Scanner:WriteScan)
 function ES:OnScanComplete(scan, followed)
-  if not followed then self:ShowMainFrame() end
+  -- (already open, it stays where it is: the scan ending is not a reason to cover another window)
+  if not followed and not (main and main:IsShown()) then self:ShowMainFrame() end
   local function Timed(label, f)
     local t = debugprofilestop and debugprofilestop()
     f()
