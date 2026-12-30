@@ -958,14 +958,9 @@ function ES:OpenOptions(category)
   ES.RaiseWindow(w)
 end
 
--- Where a window is in its strata: raising it does not change GetFrameLevel
-local function Level(f)
-  return f.GetRaisedFrameLevel and f:GetRaisedFrameLevel() or f:GetFrameLevel()
-end
-
 -- Are the options open but behind `frame`?
 function ES:OptionsCovered(frame)
-  return window ~= nil and window:IsShown() and Level(window) < Level(frame)
+  return window ~= nil and window:IsShown() and ES.StackLevel(window) < ES.StackLevel(frame)
 end
 
 -- Engranaje de la cabecera: abre o cierra la ventana

@@ -54,9 +54,18 @@ local function DependsOn(region, target, seen)
   return false
 end
 
+local RECT = { GetLeft = 1, GetRight = 2, GetBottom = 3, GetTop = 4 }
 local function Mock(name)
   local m = { _scripts = {}, _events = {}, _name = name, _shown = false }
   return setmetatable(m, { __index = function(t, k)
+    local rect = rawget(t, "_rect")
+    if rect and RECT[k] then return function() return rect[RECT[k]] end end
+    if k == "GetEffectiveScale" and (rect or rawget(t, "_effective")) then
+      return function() return rawget(t, "_effective") or 1 end
+    end
+    -- (as in the game, a new owner drops the tooltip's anchors)
+    if k == "SetOwner" then return function(self, owner) self._owner, self._anchors, self._anchorTo, self._points = owner, 0, nil, nil end end
+    if k == "GetOwner" then return function(self) return self._owner end end
     if k == "SetScript" then return function(self, n, f) self._scripts[n] = f end end
     if k == "GetScript" then return function(self, n) return self._scripts[n] end end
     if k == "HookScript" then return function(self, n, f)
@@ -113,6 +122,9 @@ local function Mock(name)
       self._raised = 1000 + 100 * RAISES
     end end
     if k == "GetRaisedFrameLevel" then return function(self) return self._raised or self:GetFrameLevel() end end
+    if k == "EnableMouse" then return function(self, v) self._mouse = v ~= false end end
+    if k == "IsMouseEnabled" then return function(self) return self._mouse == true end end
+    if k == "IsForbidden" then return function() return false end end
     if k == "GetScale" then return function(self) return self._scale or 1 end end
     if k == "SetScale" then return function(self, v) self._scale = v end end
     if k == "GetText" then return function(self) return self._text or "" end end
@@ -608,7 +620,7 @@ function AuctionatorUpdated() for _, cb in ipairs(AUCTIONATOR_CALLBACKS) do cb()
 -- el addon llame y no esté aquí es casi seguro un error (sale como fallo)
 WIDGET_API = {}
 for name in ([[
-  AddDoubleLine AddLine ClearAllPoints ClearFocus CreateAnimation CreateAnimationGroup
+  AddDoubleLine AddLine GetOwner SetAnchorType ClearAllPoints ClearFocus CreateAnimation CreateAnimationGroup
   CreateFontString CreateTexture EnableMouse EnableMouseWheel GetFontString GetFrameStrata
   GetNormalTexture GetParent GetPushedTexture GetStringHeight GetVerticalScroll
   GetVerticalScrollRange HasFocus HighlightText HookScript IsMouseOver LockHighlight Play

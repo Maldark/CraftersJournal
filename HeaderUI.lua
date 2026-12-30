@@ -107,7 +107,7 @@ local function ReportDialog()
   reportDialog = d
   d:SetSize(440, 200)
   d:SetPoint("CENTER", 0, 120)
-  d:SetFrameStrata("FULLSCREEN_DIALOG") -- (encima de la ventana de opciones, que va en DIALOG)
+  d:SetFrameStrata("FULLSCREEN_DIALOG") -- (above the options window, which is in MEDIUM)
   d:EnableMouse(true)
   d:SetBackdrop({
     bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",

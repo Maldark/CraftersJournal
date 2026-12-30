@@ -54,6 +54,8 @@ local function Mock(name)
     end end
     if k == "GetChildren" then return function(self) return unpack(self._children or {}) end end
     if k == "IsProtected" then return function() return false end end
+    -- (the real parent, or nil: walking up the parents has to end, as in the game)
+    if k == "GetParent" then return function(self) return rawget(self, "_parent") end end
     if k == "Show" then return function(self) self._shown = true end end
     if k == "Hide" then return function(self) self._shown = false end end
     if k == "SetShown" then return function(self, v) self._shown = v and true or false end end
@@ -68,6 +70,7 @@ local function Mock(name)
 end
 CreateFrame = function(_, name, parent)
   local f = Mock("frame")
+  f._parent = parent
   if name then _G[name] = f end
   -- (los hijos, para GetChildren)
   if type(parent) == "table" then
@@ -7527,7 +7530,7 @@ step("métodos de marcos que existen en el juego", function()
     SetStatusBarTexture SetTexCoord SetTextColor SetTexture SetThumbTexture SetToAlpha SetValue
     SetValueStep SetVertexColor SetVerticalScroll SetWidth SetWordWrap StartMoving Stop
     StopMovingOrSizing UnlockHighlight UnregisterAllEvents UpdateScrollChildRect
-    SetGradientAlpha SetRotation CreateMaskTexture AddMaskTexture SetMaxLines SetToplevel Raise GetZoom
+    SetGradientAlpha SetRotation CreateMaskTexture AddMaskTexture SetMaxLines SetToplevel Raise GetZoom IsToplevel IsForbidden IsMouseEnabled GetBottom GetOwner SetAnchorType
     SetClampRectInsets GetRight RegisterUnitEvent GetChildren IsProtected GetUnboundedStringWidth
     GetTextWidth SetNormalFontObject SetHighlightFontObject SetDisabledFontObject
   ]]):gmatch("%a+") do REAL[name] = true end

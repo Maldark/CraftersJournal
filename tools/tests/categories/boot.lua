@@ -774,3 +774,117 @@ test("the farming panel and its collapsed bar are toplevel and open in front", f
     expect(InFront(w, other), "opening the farming %s did not bring it to the front", collapsed and "bar" or "panel")
   end
 end)
+
+test("a window over part of a row: the secure button only covers what is in view", function()
+  local cursorX, saved = 0, GetCursorPosition
+  GetCursorPosition = function() return cursorX, 125 end
+  OpenPage("Tailoring")
+  local main = ES:GetMainFrame()
+  local row = ES.UI.CreateRow(ProfessionPage("Tailoring").content)
+  ES.UI.StyleRow(row, { title = "Learn", icon = 134400, useItem = 12345 })
+  row._rect = { 100, 900, 100, 150 }
+  -- Another addon's window over the row, from `l` to `r`
+  local other = CreateFrame("Frame", nil, UIParent)
+  other:SetFrameStrata("MEDIUM")
+  other:SetToplevel(true)
+  other:EnableMouse(true)
+  local function Place(l, r) other._rect = { l, r, 0, 600 } end
+  UIParent._effective = 1
+  -- The mouse enters the row at `x`: how far the button stays from each end, or nil without it
+  local function Hover(x)
+    cursorX = x
+    ES.Waypoints.ReleaseHover()
+    row:GetScript("OnEnter")(row)
+    local h = ES.Waypoints.HoverButton()
+    if not (h and h:IsShown()) then return nil end
+    return h._points[1][4], -h._points[2][4]
+  end
+  local function Expect(x, left, right, what)
+    local l, r = Hover(x)
+    expect_eq(l, left, what .. ": left end")
+    expect_eq(r, right, what .. ": right end")
+  end
+  Place(500, 1000)
+  Click(main)
+  Expect(600, 0, 0, "a window behind")
+  Click(other)
+  Expect(200, 0, 400, "right part covered, mouse on the part in view")
+  Expect(600, nil, nil, "mouse on the covered part")
+  Place(0, 300)
+  Expect(600, 200, 0, "left part covered")
+  Place(400, 600)
+  Expect(200, 0, 500, "middle covered, mouse on the left")
+  Expect(800, 500, 0, "middle covered, mouse on the right")
+  other._rect = { 0, 1000, 300, 600 }
+  Expect(600, 0, 0, "a window above the row, not over it")
+  Place(500, 1000)
+  other:Hide()
+  Expect(600, 0, 0, "a closed window")
+  other:Show()
+  other:SetToplevel(false)
+  other:EnableMouse(false)
+  Expect(600, 0, 0, "a frame the mouse goes through")
+  -- What is docked outside a window in front
+  other:SetToplevel(true)
+  Place(950, 1000)
+  local docked = CreateFrame("Frame", nil, other)
+  docked:EnableMouse(true)
+  docked._rect = { 700, 950, 0, 600 }
+  Expect(200, 0, 200, "a panel docked to a window in front")
+  other:Hide()
+  -- Our own options over the middle of the row
+  ES:OpenOptions()
+  ES:OptionsWindow()._rect = { 300, 700, 0, 600 }
+  Expect(500, nil, nil, "mouse on the options")
+  Expect(150, 0, 600, "beside the options")
+  UIParent._effective, GetCursorPosition = nil, saved
+end)
+
+test("a window over a row: its tooltip opens beside the part in view, at any window size", function()
+  local saved = GetCursorPosition
+  GetCursorPosition = function() return 600, 125 end
+  OpenPage("Tailoring")
+  local main = ES:GetMainFrame()
+  local row = ES.UI.CreateRow(ProfessionPage("Tailoring").content)
+  ES.UI.StyleRow(row, { title = "Learn", icon = 134400, useItem = 12345 })
+  row.tooltip = function(r) GameTooltip:SetOwner(r, "ANCHOR_RIGHT") end
+  row._rect = { 100, 900, 100, 150 }
+  local other = CreateFrame("Frame", nil, UIParent)
+  other:SetFrameStrata("MEDIUM")
+  other:SetToplevel(true)
+  other:EnableMouse(true)
+  UIParent._effective, GameTooltip._effective = 1, 1
+  local function Enter()
+    ES.Waypoints.ReleaseHover()
+    row:GetScript("OnEnter")(row)
+    return ES.Waypoints.HoverButton()
+  end
+  -- Where the tooltip was put, if it was moved from the row's right end
+  local function Tooltip(x, what)
+    local p = GameTooltip._points and GameTooltip._points[1]
+    if not x then expect_eq(p, nil, what .. ": the tooltip stays") return end
+    expect_eq(p and p[1], "BOTTOMRIGHT", what .. ": tooltip corner")
+    expect_eq(p and p[2], row, what .. ": tooltip anchor")
+    expect_eq(p and p[4], x, what .. ": tooltip offset")
+  end
+  other._rect = { 750, 1500, 0, 600 }
+  Click(main)
+  Enter()
+  Tooltip(nil, "a window behind")
+  Click(other)
+  local h = Enter()
+  Tooltip(-150, "right part covered, from the row")
+  GameTooltip:SetOwner(UIParent)
+  h:GetScript("OnEnter")(h)
+  Tooltip(-150, "right part covered, from the button")
+  -- The window made 1.5 times bigger: the row is 150 to 1350 on screen
+  row._effective = 1.5
+  h = Enter()
+  expect_eq(-h._points[2][4], 600, "resized: where the button ends")
+  Tooltip(-600, "resized")
+  other:Hide()
+  h = Enter()
+  expect_eq(-h._points[2][4], 0, "a closed window: the button")
+  Tooltip(nil, "a closed window")
+  UIParent._effective, GameTooltip._effective, GetCursorPosition = nil, nil, saved
+end)

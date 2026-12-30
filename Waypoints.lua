@@ -949,6 +949,25 @@ end
 -- camino, pero son objetos: /targetexact no los encuentra y la macro volvía a tu objetivo
 -- de antes (Discord: en "Recoge el correo", el clic seleccionaba al subastador)
 local mailboxSet
+-- The window a row is in: its ancestor just under UIParent
+local function WindowOf(region)
+  while region and region:GetParent() and region:GetParent() ~= UIParent do region = region:GetParent() end
+  return region
+end
+
+-- A row's tooltip opens at the right end of the row. With another window over that end, open
+-- it beside the part in view instead, ending where that window begins
+function WP.TooltipBesideRow(row)
+  local window = WindowOf(row)
+  if not (window and window:IsToplevel() and GameTooltip:GetOwner() == row) then return end
+  local _, covered = ES.CoveredEnds(row, window, hover)
+  if not covered or covered <= 0 then return end
+  if GameTooltip.SetAnchorType then GameTooltip:SetAnchorType("ANCHOR_NONE") end
+  GameTooltip:ClearAllPoints()
+  GameTooltip:SetPoint("BOTTOMRIGHT", row, "TOPRIGHT",
+    -covered * row:GetEffectiveScale() / GameTooltip:GetEffectiveScale(), 0)
+end
+
 function WP.Targetable(npcID)
   if not mailboxSet then
     mailboxSet = {}
@@ -973,6 +992,12 @@ function WP.HoverRow(row)
     -- (sin estrella para lo que no se puede seleccionar: el clic hace lo de la fila)
     if not WP.Targetable(id) then ReleaseHover() return end
   end
+  -- Another window over part of the row: the button only covers what is in view
+  local window, coveredLeft, coveredRight = WindowOf(row), 0, 0
+  if window and window:IsToplevel() then
+    coveredLeft, coveredRight = ES.CoveredEnds(row, window, hover)
+    if not coveredLeft then ReleaseHover() return end
+  end
   if not hover then
     hover = CreateFrame("Button", "CraftersJournalRowMarkButton", UIParent, "SecureActionButtonTemplate")
     -- Solo el botón izquierdo, como la fila (bajando o soltando, según la opción del juego)
@@ -986,14 +1011,14 @@ function WP.HoverRow(row)
     -- The button is not a child of the row's window, so a click on it would not bring the
     -- window to the front: do it here
     hover:HookScript("OnMouseDown", function(self)
-      local w = self.row
-      while w and w:GetParent() and w:GetParent() ~= UIParent do w = w:GetParent() end
+      local w = WindowOf(self.row)
       if w and w:IsToplevel() then ES.RaiseWindow(w) end
     end)
     hover:SetScript("OnEnter", function(self)
       if not self.row then return end
       self.row:LockHighlight()
       if self.row.tooltip then self.row.tooltip(self.row) end
+      WP.TooltipBesideRow(self.row)
     end)
     hover:SetScript("OnLeave", function()
       GameTooltip:Hide()
@@ -1026,8 +1051,18 @@ function WP.HoverRow(row)
     local r, l = tonumber(ih:GetRight()), tonumber(row:GetLeft())
     if r and l and r > l then left = r - l end
   end
+  -- (the covered ends are in the row's units; the button's are the screen's, and the window
+  -- may be resized)
+  local scale = coveredLeft + coveredRight > 0 and row:GetEffectiveScale() / UIParent:GetEffectiveScale() or 1
+  left = math.max(left, coveredLeft * scale)
+  local right = math.max(row.hoverInset or (row.onSkip and 28 or 0), coveredRight * scale)
+  -- (only the icon in view: nothing left for the button)
+  if coveredRight > 0 and ((tonumber(row:GetRight()) or 0) - (tonumber(row:GetLeft()) or 0)) * scale - right <= left then
+    ReleaseHover()
+    return
+  end
   hover:SetPoint("TOPLEFT", row, "TOPLEFT", left, 0)
-  hover:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -(row.hoverInset or (row.onSkip and 28 or 0)), 0)
+  hover:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -right, 0)
   -- Un modo u otro, nunca los dos: sin el atributo del otro (si no, un botón que fue
   -- estrella podría usar un objeto, o al revés)
   if itemID then
